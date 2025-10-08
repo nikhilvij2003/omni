@@ -903,8 +903,8 @@ const Chat = () => {
                 <ImSpinner8 className="animate-spin text-white text-xl" />
               ) : (
                 <>
-                  <FiSend size={24} className="text-white" />
-                  <span className="text-white font-medium text-lg">Send</span>
+                  <FiSend size={22} className="text-white" />
+                  <span className="text-white font-medium text-lg">Generate</span>
                 </>
               )}
             </button>
