@@ -12,10 +12,10 @@ const TemplateConfig = {
     },
     layouts: [
       {
-        name: "Title with Right Image",
+        name: "Title with Left Image",
         title: { x: 0.5, y: 0.3, w: 9, align: 'left', tag: 'h1' },
-        image: { x: 5.5, y: 1.8, w: 4, h: 5.5 },
-        content: { x: 0.5, y: 1.8, w: 4.5 }
+        image: { x: 0.5, y: 1.3, w: 4.5, h: 4.5 },
+        content: { x: 5.5, y: 1.3, w: 4.0, h: 4.5, align: 'center', valign: 'middle' }
       }
     ],
     transitions: {
@@ -38,8 +38,8 @@ const TemplateConfig = {
       {
         name: "Creative Split View",
         title: { x: 0.5, y: 0.3, w: 9, align: 'center', tag: 'h1' },
-        image: { x: 5.5, y: 1.8, w: 4, h: 5.5 },
-        content: { x: 0.5, y: 1.8, w: 4.5, align: 'left' }
+        image: { x: 0.5, y: 1.3, w: 4.5, h: 4.5 },
+        content: { x: 5.5, y: 1.3, w: 4.0, h: 4.5, align: 'center', valign: 'middle' }
       }
     ],
     transitions: {
@@ -62,8 +62,8 @@ const TemplateConfig = {
       {
         name: "Minimal Split",
         title: { x: 0.5, y: 0.3, w: 9, align: 'left', tag: 'h1' },
-        image: { x: 5.5, y: 1.8, w: 4, h: 5.5 },
-        content: { x: 0.5, y: 1.8, w: 4.5 }
+        image: { x: 0.5, y: 1.3, w: 4.5, h: 4.5 },
+        content: { x: 5.5, y: 1.3, w: 4.0, h: 4.5, align: 'center', valign: 'middle' }
       }
     ],
     transitions: {

@@ -115,8 +115,12 @@ const generatePPT = async () => {
     currentSlide.addText(customizations[index]?.content || slide.content, {
       x: layout.content.x,
       y: layout.content.y,
+      w: layout.content.w,
+      h: layout.content.h,
       fontSize: 18,
-      color: TemplateConfig[template].colors.text
+      color: TemplateConfig[template].colors.text,
+      align: layout.content.align || 'left',
+      valign: layout.content.valign || 'top'
     });
   });
 
