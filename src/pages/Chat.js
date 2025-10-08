@@ -738,7 +738,7 @@ const Chat = () => {
             </div>
           )}
 
-          {chats.map((chat, idx) => (
+          {chats.filter(chat => chat.userMessage && chat.userMessage.trim() !== '').map((chat, idx) => (
             <div key={idx} className="space-y-4">
               <MessageBubble isUser={true}>
                 <div className="flex items-center gap-2">
