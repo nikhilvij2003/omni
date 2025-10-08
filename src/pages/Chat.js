@@ -220,7 +220,7 @@ const Chat = () => {
     // Step 1: Add initial user message with empty bot response
     setChats(prev => [...prev, {
       userMessage: message,
-      botResponse: null,
+      botResponse: "",
       isStreaming: true
     }]);
 
@@ -346,6 +346,7 @@ const Chat = () => {
   useEffect(() => {
     let chunkBuffer = "";
     let debounceTimer = null;
+    let lastUpdateTime = 0;
 
     // Listen for stream chunks from the server
     socket.on("streamChunk", ({ partial, threadId }) => {
@@ -353,27 +354,53 @@ const Chat = () => {
         // Add the incoming chunk to our buffer
         chunkBuffer += partial;
 
-        // If no debounce timer is set, start one
-        if (!debounceTimer) {
+        const now = Date.now();
+        const timeSinceLastUpdate = now - lastUpdateTime;
+
+        // Clear existing timer
+        if (debounceTimer) {
+          clearTimeout(debounceTimer);
+        }
+
+        // For real-time effect: show chunks immediately if enough time has passed
+        // Use micro-debounce (10ms) only for rapid-fire chunks to prevent UI spam
+        if (timeSinceLastUpdate >= 10) {
+          // Update immediately for real-time effect
+          setChats(prev => {
+            const updated = [...prev];
+            const lastIndex = updated.length - 1;
+            if (lastIndex >= 0 && chunkBuffer) {
+              updated[lastIndex] = {
+                ...updated[lastIndex],
+                botResponse: updated[lastIndex].botResponse + chunkBuffer,
+                isStreaming: true
+              };
+            }
+            return updated;
+          });
+          chunkBuffer = "";
+          lastUpdateTime = now;
+          scrollToBottom();
+        } else {
+          // Use micro-debounce for rapid chunks
           debounceTimer = setTimeout(() => {
-            // Update the last chat message with the buffered chunk
             setChats(prev => {
               const updated = [...prev];
               const lastIndex = updated.length - 1;
-              if (lastIndex >= 0) {
+              if (lastIndex >= 0 && chunkBuffer) {
                 updated[lastIndex] = {
                   ...updated[lastIndex],
-                  // Append the buffered chunk instead of adding every small piece
-                  botResponse: (updated[lastIndex].botResponse || "") + chunkBuffer
+                  botResponse: updated[lastIndex].botResponse + chunkBuffer,
+                  isStreaming: true
                 };
               }
               return updated;
             });
-            // Clear the buffer and reset the timer variable
             chunkBuffer = "";
             debounceTimer = null;
+            lastUpdateTime = Date.now();
             scrollToBottom();
-          }, 2); // Update every 200ms
+          }, 10); // Very short debounce for rapid chunks only
         }
       }
     });
@@ -381,17 +408,21 @@ const Chat = () => {
     // Listen for the final bot response event
     socket.on("botResponse", ({ botResponse, threadId }) => {
       if (threadId === currentThreadId) {
-        // If there is any pending buffer, flush it immediately
+        // Clear any pending debounce timer
         if (debounceTimer) {
           clearTimeout(debounceTimer);
           debounceTimer = null;
+        }
+
+        // Flush any remaining buffer first
+        if (chunkBuffer) {
           setChats(prev => {
             const updated = [...prev];
             const lastIndex = updated.length - 1;
             if (lastIndex >= 0) {
               updated[lastIndex] = {
                 ...updated[lastIndex],
-                botResponse: (updated[lastIndex].botResponse || "") + chunkBuffer
+                botResponse: updated[lastIndex].botResponse + chunkBuffer
               };
             }
             return updated;
@@ -399,20 +430,23 @@ const Chat = () => {
           chunkBuffer = "";
         }
 
-        // Append the final botResponse to what we have so far
+        // Final response handling - ensure we have the complete response
         setChats(prev => {
           const updated = [...prev];
           const lastIndex = updated.length - 1;
           if (lastIndex >= 0) {
+            const currentResponse = updated[lastIndex].botResponse || "";
+            // Use the complete server response to ensure no content is missing
             updated[lastIndex] = {
               ...updated[lastIndex],
-              botResponse: (updated[lastIndex].botResponse || "") + botResponse,
-              isStreaming: false // Mark as not streaming anymore
+              botResponse: botResponse, // Use complete server response
+              isStreaming: false // Mark as complete
             };
           }
           return updated;
         });
         setIsLoading(false);
+        scrollToBottom();
       }
     });
 
