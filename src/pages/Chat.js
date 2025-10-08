@@ -627,14 +627,14 @@ const Chat = () => {
     <div className="flex h-screen bg-gray-50 text-gray-800 overflow-hidden">
       {/* Sidebar */}
       <div className={`w-64 bg-white border-r border-gray-200 transition-all duration-300 ease-in-out ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed h-full z-10`}>
-        <div className="p-4 border-b border-gray-200">
+        {/* <div className="p-4 border-b border-gray-200">
           <button
             onClick={handleNewChat}
             className="flex items-center justify-center w-full gap-2 px-4 py-3 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
           >
             <FiPlus className="text-lg" /> New Chat
           </button>
-        </div>
+        </div> */}
         <div className="p-1 border-b border-gray-100">
           <div className="mt-1">
             <h2 className="text-lg font-semibold mb-2">Weather</h2>
@@ -670,8 +670,9 @@ const Chat = () => {
             )}
           </div>
         </div>
-        <div className="mt-6 p-4 border-t border-gray-200 overflow-y-auto max-h-64">
-          <h2 className="text-lg font-semibold mb-2">Top News</h2>
+        <h2 className="text-lg font-semibold mt-1">Top News</h2>
+        <div className="mt-4 p-2 border-t border-gray-300 overflow-y-auto max-h-80">
+          
           {newsLoading && <p>Loading news...</p>}
           {newsError && <p className="text-red-600">{newsError}</p>}
           {!newsLoading && !newsError && newsArticles.length === 0 && <p>No news available.</p>}
