@@ -43,7 +43,7 @@ const AuthForm = ({ type }) => {
     
     if (!formData.password) {
       newErrors.password = "Password is required";
-    } else if (formData.password.length < 6) {
+    } else if (formData.password.length < 4) {
       newErrors.password = "Password must be at least 6 characters";
     }
     
@@ -124,7 +124,7 @@ const AuthForm = ({ type }) => {
       </div>
 
       {/* Right Side - Auth Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-7">
         <div className={`w-full max-w-md transform transition-all duration-1000 delay-300 ${showForm ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'}`}>
           <div className="bg-white rounded-2xl shadow-xl border border-gray-200 p-8">
             <div className="text-center mb-6">
