@@ -32,7 +32,7 @@ const Chat = () => {
   const [newsError, setNewsError] = useState("");
 
   const [showAdvancedEditor, setShowAdvancedEditor] = useState(false);
-  // const [htmlForVisualEdit, setHtmlForVisualEdit] = useState('');
+  const [htmlForVisualEdit, setHtmlForVisualEdit] = useState('');
 
   const [htmlContent, setHtmlContent] = useState('');
   const [cssContent, setCssContent] = useState('');
