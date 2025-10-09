@@ -94,9 +94,10 @@ const generatePPT = async () => {
     // Add title
     currentSlide.addText(slide.title || "Untitled Slide", {
       x: layout.title?.x ?? 0.5,
-      y: layout.title?.y ?? 0.3,
+      y: layout.title?.y ?? 0.2,
+      w: layout.title?.w ?? 9,
       fontSize: 24,
-      color: TemplateConfig[template].colors.text
+      color: layout.title?.color ?? TemplateConfig[template].colors.text
     });
 
     // Add image if available (use 'path' for the URL)
@@ -272,7 +273,7 @@ useEffect(() => {
                   placeholder="Slide content"
                 />
 
-                <input
+                {/* <input
                   // value={customizations[i]?.keyword || ""}
                   value= {slide.title || "random"}
                   type="text"
@@ -286,7 +287,7 @@ useEffect(() => {
                     handleImageChange(i, keyword);
                   }}
                   className="w-full mt-2 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
+                /> */}
 
                 {(customizations[i]?.image || slide.image) && (
                   <img 
