@@ -24,7 +24,7 @@ const StackblitzLauncher = ({ html, css, js, title = "AI Website" }) => {
   return (
     <button
       onClick={openStackBlitz}
-      className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition"
+      className="bg-blue-500 text-white px-6 py-3 rounded-lg text-sm hover:bg-blue-600 transition-all font-medium"
     >
       Open in StackBlitz
     </button>

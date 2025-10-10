@@ -9,6 +9,8 @@ const AdvancedEditor = ({ html, css, js, onUpdate }) => {
   const [selectedElement, setSelectedElement] = useState(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [projectName, setProjectName] = useState('');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [cssProperties, setCssProperties] = useState({
     color: '',
     backgroundColor: '',
@@ -105,41 +107,123 @@ const AdvancedEditor = ({ html, css, js, onUpdate }) => {
       ...prev,
       [property]: value
     }));
+    
+    // Mark as having unsaved changes
+    setHasUnsavedChanges(true);
   };
 
   const handleSave = async () => {
     setIsSaving(true);
     const doc = iframeRef.current?.contentDocument;
     if (!doc) {
+      alert('Preview not ready. Please wait for the preview to load.');
       setIsSaving(false);
       return;
     }
 
     try {
-      const styles = doc.querySelector('#editor-styles').innerHTML;
-      const scripts = doc.querySelector('#editor-scripts').innerHTML;
+      // Extract updated content from iframe
+      const stylesEl = doc.querySelector('#editor-styles');
+      const scriptsEl = doc.querySelector('#editor-scripts');
+      
+      if (!stylesEl || !scriptsEl) {
+        throw new Error('Editor content not found');
+      }
+
+      // Get the current styles from the iframe
+      let styles = stylesEl.innerHTML;
+      
+      // Extract all inline styles from elements and convert to CSS rules
+      const elementsWithStyles = doc.querySelectorAll('[style]');
+      let inlineStylesCSS = '';
+      
+      elementsWithStyles.forEach((element, index) => {
+        const inlineStyle = element.getAttribute('style');
+        if (inlineStyle && inlineStyle.trim()) {
+          // Generate a unique class name for this element
+          const className = `inline-style-${index}`;
+          element.classList.add(className);
+          
+          // Create CSS rule for this inline style
+          inlineStylesCSS += `.${className} { ${inlineStyle} }\n`;
+          
+          // Remove inline style to clean up HTML
+          element.removeAttribute('style');
+        }
+      });
+      
+      // Combine original CSS with inline styles
+      const combinedCSS = styles + (inlineStylesCSS ? '\n/* Inline styles converted to CSS */\n' + inlineStylesCSS : '');
+      
+      const scripts = scriptsEl.innerHTML.replace(/^try\s*{([\s\S]*?)}\s*catch.*$/m, '$1');
       const updatedHtml = doc.body.innerHTML.replace(/<script id="editor-scripts">[\s\S]*?<\/script>/, '');
 
-      // Update parent component
+      // Validate that we have content to save
+      if (!updatedHtml.trim() && !combinedCSS.trim() && !scripts.trim()) {
+        alert('No content to save. Please add some HTML, CSS, or JavaScript.');
+        setIsSaving(false);
+        return;
+      }
+
+      // Update parent component with the cleaned up content
       if (onUpdate) {
         onUpdate({
           html: updatedHtml,
-          css: styles,
+          css: combinedCSS,
           js: scripts
         });
       }
 
-      // Save to backend
-      await axios.post(`${BASE_URL}/api/project/save`, {
+      // Get authentication token
+      const token = localStorage.getItem('token');
+      if (!token) {
+        throw new Error('Authentication required. Please log in again.');
+      }
+
+      // Save to backend with authentication
+      const response = await axios.post(`${BASE_URL}/api/project/save`, {
         html: updatedHtml,
-        css: styles,
+        css: combinedCSS,
         js: scripts,
+        name: projectName || 'Untitled Project',
+      }, {
+        headers: {
+          'Authorization': token,
+          'Content-Type': 'application/json'
+        }
       });
 
-      alert('Project saved successfully!');
+      if (response.status === 201) {
+        const savedProjectName = projectName || 'Untitled Project';
+        alert(`✅ Project "${savedProjectName}" saved successfully!`);
+        setHasUnsavedChanges(false); // Clear unsaved changes flag
+      } else {
+        throw new Error('Unexpected response from server');
+      }
+
     } catch (err) {
       console.error('Save failed:', err);
-      alert('Error saving project');
+      
+      let errorMessage = 'Error saving project';
+      
+      if (err.response) {
+        // Server responded with error status
+        if (err.response.status === 401) {
+          errorMessage = 'Authentication failed. Please log in again.';
+        } else if (err.response.status === 400) {
+          errorMessage = err.response.data.error || 'Invalid data. Please check your content.';
+        } else {
+          errorMessage = `Server error: ${err.response.status}`;
+        }
+      } else if (err.request) {
+        // Network error
+        errorMessage = 'Network error. Please check your connection.';
+      } else if (err.message) {
+        // Other error
+        errorMessage = err.message;
+      }
+      
+      alert(`❌ ${errorMessage}`);
     } finally {
       setIsSaving(false);
     }
@@ -149,21 +233,50 @@ const AdvancedEditor = ({ html, css, js, onUpdate }) => {
     <div className={`flex flex-col ${isExpanded ? 'fixed inset-0 z-50 bg-white p-4' : 'h-[600px]'}`}>
       <div className="flex justify-between items-center bg-gray-100 p-2 border-b border-gray-300">
         <h3 className="font-bold">Preview</h3>
-        <div className="flex gap-2">
-          <button 
-            onClick={handleSave}
-            disabled={isSaving}
-            className={`p-1 ${isSaving ? 'text-gray-400' : 'text-gray-600 hover:text-green-600'}`}
-            title="Save Project"
-          >
-            <FaSave />
-          </button>
-          <button 
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 text-gray-600 hover:text-blue-600"
-          >
-            {isExpanded ? <FaCompress /> : <FaExpand />}
-          </button>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <label htmlFor="projectName" className="text-sm font-medium text-gray-700">Project Name:</label>
+            <input
+              id="projectName"
+              type="text"
+              value={projectName}
+              onChange={(e) => setProjectName(e.target.value)}
+              placeholder="Enter project name..."
+              className="px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button 
+              onClick={handleSave}
+              disabled={isSaving}
+              className={`p-2 px-3 rounded-md text-sm font-medium transition-colors ${
+                isSaving 
+                  ? 'bg-gray-200 text-gray-400 cursor-not-allowed' 
+                  : hasUnsavedChanges
+                    ? 'bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800'
+                    : 'bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800'
+              }`}
+              title={isSaving ? "Saving..." : hasUnsavedChanges ? "Save Project (unsaved changes)" : "Save Project"}
+            >
+              {isSaving ? (
+                <div className="flex items-center gap-2">
+                  <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin"></div>
+                  <span>Saving...</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <FaSave />
+                  <span>{hasUnsavedChanges ? 'Save*' : 'Save'}</span>
+                </div>
+              )}
+            </button>
+            <button 
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="p-1 text-gray-600 hover:text-blue-600"
+            >
+              {isExpanded ? <FaCompress /> : <FaExpand />}
+            </button>
+          </div>
         </div>
       </div>
       
