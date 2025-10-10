@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
 import BASE_URL from "../config/api";
 import { FiMenu, FiSend, FiSearch } from "react-icons/fi";
@@ -21,6 +21,13 @@ const Chat = () => {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  
+  // Smooth streaming states
+  const [streamingText, setStreamingText] = useState('');
+  const [isStreaming, setIsStreaming] = useState(false);
+  const streamingTimeoutRef = useRef(null);
+  const scrollTimeoutRef = useRef(null);
+  const animationFrameRef = useRef(null);
 
   const [weather, setWeather] = useState(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -113,6 +120,28 @@ const Chat = () => {
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
+
+  // Optimized smooth scrolling with debouncing
+  const smoothScrollToBottom = useCallback(() => {
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
+    }
+    scrollTimeoutRef.current = setTimeout(() => {
+      scrollToBottom();
+    }, 50); // Debounce scroll calls
+  }, []);
+
+  // Smooth streaming text update using requestAnimationFrame
+  const updateStreamingText = useCallback((newText) => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+    }
+    
+    animationFrameRef.current = requestAnimationFrame(() => {
+      setStreamingText(newText);
+      smoothScrollToBottom();
+    });
+  }, [smoothScrollToBottom]);
 
   const fetchThreads = async () => {
     console.log("Fetching threads..."); // Log the start of the fetch
@@ -224,6 +253,10 @@ const Chat = () => {
       botResponse: "",
       isStreaming: true
     }]);
+    
+    // Initialize streaming state
+    setStreamingText('');
+    setIsStreaming(true);
 
     try {
       const token = localStorage.getItem("token");
@@ -346,90 +379,28 @@ const Chat = () => {
 
 
   useEffect(() => {
-    let chunkBuffer = "";
-    let debounceTimer = null;
-    let lastUpdateTime = 0;
+    let accumulatedText = "";
 
     // Listen for stream chunks from the server
     socket.on("streamChunk", ({ partial, threadId }) => {
       if (threadId === currentThreadId) {
-        // Add the incoming chunk to our buffer
-        chunkBuffer += partial;
-
-        const now = Date.now();
-        const timeSinceLastUpdate = now - lastUpdateTime;
-
-        // Clear existing timer
-        if (debounceTimer) {
-          clearTimeout(debounceTimer);
-        }
-
-        // For real-time effect: show chunks immediately if enough time has passed
-        // Use micro-debounce (10ms) only for rapid-fire chunks to prevent UI spam
-        if (timeSinceLastUpdate >= 10) {
-          // Update immediately for real-time effect
-          setChats(prev => {
-            const updated = [...prev];
-            const lastIndex = updated.length - 1;
-            if (lastIndex >= 0 && chunkBuffer) {
-              updated[lastIndex] = {
-                ...updated[lastIndex],
-                botResponse: updated[lastIndex].botResponse + chunkBuffer,
-                isStreaming: true
-              };
-            }
-            return updated;
-          });
-          chunkBuffer = "";
-          lastUpdateTime = now;
-          scrollToBottom();
-        } else {
-          // Use micro-debounce for rapid chunks
-          debounceTimer = setTimeout(() => {
-            setChats(prev => {
-              const updated = [...prev];
-              const lastIndex = updated.length - 1;
-              if (lastIndex >= 0 && chunkBuffer) {
-                updated[lastIndex] = {
-                  ...updated[lastIndex],
-                  botResponse: updated[lastIndex].botResponse + chunkBuffer,
-                  isStreaming: true
-                };
-              }
-              return updated;
-            });
-            chunkBuffer = "";
-            debounceTimer = null;
-            lastUpdateTime = Date.now();
-            scrollToBottom();
-          }, 10); // Very short debounce for rapid chunks only
-        }
+        accumulatedText += partial;
+        setIsStreaming(true);
+        
+        // Update streaming text smoothly using requestAnimationFrame
+        updateStreamingText(accumulatedText);
       }
     });
 
     // Listen for the final bot response event
     socket.on("botResponse", ({ botResponse, threadId }) => {
       if (threadId === currentThreadId) {
-        // Clear any pending debounce timer
-        if (debounceTimer) {
-          clearTimeout(debounceTimer);
-          debounceTimer = null;
+        // Clear any pending animations
+        if (animationFrameRef.current) {
+          cancelAnimationFrame(animationFrameRef.current);
         }
-
-        // Flush any remaining buffer first
-        if (chunkBuffer) {
-          setChats(prev => {
-            const updated = [...prev];
-            const lastIndex = updated.length - 1;
-            if (lastIndex >= 0) {
-              updated[lastIndex] = {
-                ...updated[lastIndex],
-                botResponse: updated[lastIndex].botResponse + chunkBuffer
-              };
-            }
-            return updated;
-          });
-          chunkBuffer = "";
+        if (scrollTimeoutRef.current) {
+          clearTimeout(scrollTimeoutRef.current);
         }
 
         // Final response handling - ensure we have the complete response
@@ -437,8 +408,6 @@ const Chat = () => {
           const updated = [...prev];
           const lastIndex = updated.length - 1;
           if (lastIndex >= 0) {
-            // const currentResponse = updated[lastIndex].botResponse || ""; // Commented out - not used
-            // Use the complete server response to ensure no content is missing
             updated[lastIndex] = {
               ...updated[lastIndex],
               botResponse: botResponse, // Use complete server response
@@ -447,7 +416,14 @@ const Chat = () => {
           }
           return updated;
         });
+        
+        // Clear streaming state
+        setStreamingText('');
+        setIsStreaming(false);
         setIsLoading(false);
+        accumulatedText = "";
+        
+        // Final scroll to bottom
         scrollToBottom();
       }
     });
@@ -455,8 +431,19 @@ const Chat = () => {
     return () => {
       socket.off("streamChunk");
       socket.off("botResponse");
+      
+      // Cleanup animations on unmount
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+      if (streamingTimeoutRef.current) {
+        clearTimeout(streamingTimeoutRef.current);
+      }
     };
-  }, [currentThreadId]);
+  }, [currentThreadId, updateStreamingText]);
 
   useEffect(() => {
     if (currentThreadId) {
@@ -817,9 +804,11 @@ const Chat = () => {
                     <span className="font-semibold text-gray-900 text-sm">Omni AI</span>
                   </div>
                   <div className="ml-9">
-                    {chat.botResponse ? (
+                    {(chat.botResponse || (chat.isStreaming && streamingText)) ? (
                     (() => {
-                      const blocks = parseCodeBlocks(chat.botResponse);
+                      // Use streaming text if currently streaming, otherwise use final response
+                      const responseText = chat.isStreaming && streamingText ? streamingText : chat.botResponse;
+                      const blocks = parseCodeBlocks(responseText);
                       const projectFiles = blocks.filter(b => b.type === 'code');
 
                       return (
@@ -1042,8 +1031,15 @@ const Chat = () => {
                     })()
                   ) : (
                     <div className="text-gray-500 italic">
-                      {isLoading && idx === chats.length - 1 ? (
-                        "Assistant is typing..."
+                      {(isLoading || isStreaming) && idx === chats.length - 1 ? (
+                        <div className="flex items-center gap-2">
+                          <div className="flex space-x-1">
+                            <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                            <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{animationDelay: '0.1s'}}></div>
+                            <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{animationDelay: '0.2s'}}></div>
+                          </div>
+                          <span>Assistant is typing...</span>
+                        </div>
                       ) : (
                         "No response available"
                       )}
