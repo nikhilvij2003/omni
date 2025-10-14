@@ -8,6 +8,7 @@ import "../styles/global.css";
 import LogoutButton from "../components/LogoutButton";
 import StackblitzLauncher from "../components/StackblitzLauncher";
 import AdvancedEditor from '../components/AdvancedEditor';
+import PPTChatComponent from '../components/PPTChatComponent';
 import socket from "../config/Socket";
 
 
@@ -44,6 +45,11 @@ const Chat = () => {
   const [htmlContent, setHtmlContent] = useState('');
   const [cssContent, setCssContent] = useState('');
   const [jsContent, setJsContent] = useState('');
+
+  // PPT-related state
+  const [pptSlides, setPptSlides] = useState([]);
+  const [isGeneratingPPT, setIsGeneratingPPT] = useState(false);
+  const [pptError, setPptError] = useState('');
 
   // const [streamingResponses, setStreamingResponses] = useState({}); // Commented out - not used
 
@@ -242,6 +248,42 @@ const Chat = () => {
     }
   };
 
+  const generatePresentation = async (prompt) => {
+    setIsGeneratingPPT(true);
+    setPptError('');
+    
+    try {
+      const token = localStorage.getItem("token");
+      const response = await axios.post(`${BASE_URL}/api/ppt/generate`, {
+        prompt: prompt,
+        template: 'professional',
+        animationStyle: 'fade'
+      }, {
+        headers: {
+          Authorization: token
+        }
+      });
+      
+      setPptSlides(response.data.slides);
+      return response.data.slides;
+    } catch (error) {
+      console.error('PPT generation failed:', error);
+      setPptError(error.response?.data?.error || 'Failed to generate presentation. Please try again.');
+      throw error;
+    } finally {
+      setIsGeneratingPPT(false);
+    }
+  };
+
+  const updatePptSlides = (updatedSlides) => {
+    setPptSlides(updatedSlides);
+  };
+
+  const handlePptDownload = () => {
+    // This will be handled by the PPTChatComponent
+    console.log('PPT download initiated');
+  };
+
 
   const sendMessage = async () => {
     if (!message.trim() || isLoading) return;
@@ -325,6 +367,45 @@ const Chat = () => {
           updated[updated.length - 1].botResponse = botResponse;
           return updated;
         });
+
+      } else if (message.toLowerCase().startsWith("create presentation")) {
+        const presentationPrompt = message.replace(/^create presentation\s*/i, '').trim();
+        
+        if (!presentationPrompt) {
+          botResponse = "⚠️ Please provide a topic for your presentation. Example: 'create presentation about sustainable energy'";
+        } else {
+          try {
+            botResponse = "🎨 Generating your presentation...";
+            
+            // Update chat with loading message
+            setChats(prev => {
+              const updated = [...prev];
+              updated[updated.length - 1].botResponse = botResponse;
+              updated[updated.length - 1].isStreaming = false;
+              return updated;
+            });
+
+            // Generate presentation
+            const slides = await generatePresentation(presentationPrompt);
+            
+            // Update chat with PPT component
+            setChats(prev => {
+              const updated = [...prev];
+              updated[updated.length - 1].botResponse = "✅ Presentation generated successfully! You can edit and download it below.";
+              updated[updated.length - 1].pptSlides = slides;
+              updated[updated.length - 1].isStreaming = false;
+              return updated;
+            });
+          } catch (error) {
+            botResponse = `❌ Failed to generate presentation: ${error.message}`;
+            setChats(prev => {
+              const updated = [...prev];
+              updated[updated.length - 1].botResponse = botResponse;
+              updated[updated.length - 1].isStreaming = false;
+              return updated;
+            });
+          }
+        }
 
       } else {
         // ✅ For streaming, don't update chats here. Let socket handlers do it.
@@ -1045,6 +1126,22 @@ const Chat = () => {
                       )}
                     </div>
                   )}
+                  
+                  {/* PPT Component */}
+                  {chat.pptSlides && chat.pptSlides.length > 0 && (
+                    <div className="mt-4">
+                      <PPTChatComponent 
+                        slides={chat.pptSlides}
+                        onUpdate={(updatedSlides) => {
+                          setChats(prev => prev.map((c, index) => 
+                            index === idx ? { ...c, pptSlides: updatedSlides } : c
+                          ));
+                        }}
+                        onDownload={handlePptDownload}
+                        isEditing={false}
+                      />
+                    </div>
+                  )}
                   </div>
                 </div>
               </MessageBubble>
@@ -1062,7 +1159,7 @@ const Chat = () => {
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Ask me anything... Generate websites, or get help with coding"
+                placeholder="Ask me anything... (Try: 'create presentation about AI', 'create a website about cats', 'add event Meeting on 2024-01-15 from 09:00 to 10:00')"
                 className="w-full px-6 py-4 rounded-xl border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all duration-200 pr-20 text-sm bg-gray-50 focus:bg-white"
                 onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
               />
